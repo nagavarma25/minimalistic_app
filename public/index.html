@@ -135,35 +135,83 @@
     font-weight: 600;
   }
 
-  /* Custom input */
-  .custom-wrap {
+  /* ── Scroll drum (custom minutes) ── */
+  .scroll-drum {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 5px;
+    gap: 0;
     background: var(--bg);
-    border-radius: var(--r-pill);
-    padding: 7px 16px;
-    box-shadow: var(--sh-inset-l), var(--sh-inset-d);
+    border-radius: 18px;
+    padding: 6px 14px;
+    box-shadow: var(--sh-light), var(--sh-dark);
+    user-select: none;
   }
 
-  .custom-wrap input {
-    width: 34px;
+  .scroll-drum-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+
+  .scroll-drum-track {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .drum-arrow {
+    background: none;
     border: none;
-    background: transparent;
-    font-family: 'Raleway', sans-serif;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--text-primary);
-    text-align: center;
+    cursor: pointer;
+    color: var(--text-muted);
+    padding: 2px 8px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: color var(--t-fast), transform var(--t-fast);
     outline: none;
   }
 
-  .custom-wrap input::placeholder { color: var(--text-muted); }
+  .drum-arrow:hover { color: var(--accent); }
+  .drum-arrow:active { transform: scale(0.88); color: var(--accent); }
+  .drum-arrow:focus-visible { outline: 2px solid var(--accent-light); }
 
-  .custom-wrap span {
-    font-size: 12px;
+  /* Inset value well */
+  .drum-value-wrap {
+    background: var(--bg);
+    border-radius: 12px;
+    box-shadow: var(--sh-inset-l), var(--sh-inset-d);
+    padding: 5px 10px;
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    min-width: 62px;
+    justify-content: center;
+  }
+
+  .drum-value {
+    font-family: 'Lora', Georgia, serif;
+    font-size: 18px;
+    font-weight: 500;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+    min-width: 26px;
+    text-align: center;
+    transition: opacity 0.12s ease;
+  }
+
+  .drum-unit {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
     color: var(--text-muted);
-    font-weight: 400;
   }
 
   /* ── Ring card ── */
@@ -329,9 +377,20 @@
   <button class="duration-btn" data-mins="10">10 min</button>
   <button class="duration-btn" data-mins="20">20 min</button>
   <button class="duration-btn" data-mins="30">30 min</button>
-  <div class="custom-wrap">
-    <input type="number" id="custom-mins" min="1" max="120" placeholder="—" aria-label="Custom duration in minutes">
-    <span>min</span>
+  <div class="scroll-drum" aria-label="Custom duration">
+    <div class="scroll-drum-label">Custom</div>
+    <div class="scroll-drum-track">
+      <button class="drum-arrow" id="drum-up" aria-label="Increase minutes">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
+      </button>
+      <div class="drum-value-wrap">
+        <span class="drum-value" id="drum-value">—</span>
+        <span class="drum-unit">min</span>
+      </div>
+      <button class="drum-arrow" id="drum-down" aria-label="Decrease minutes">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+    </div>
   </div>
 </div>
 
@@ -425,9 +484,13 @@
   const iconPause  = document.getElementById('icon-pause');
   const iconSound  = document.getElementById('icon-sound');
   const iconMute   = document.getElementById('icon-mute');
-  const customInput= document.getElementById('custom-mins');
+  const drumValue  = document.getElementById('drum-value');
+  const drumUp     = document.getElementById('drum-up');
+  const drumDown   = document.getElementById('drum-down');
   const dateLabel  = document.getElementById('date-label');
   const durationBtns = document.querySelectorAll('.duration-btn');
+
+  let customMins = null; // null = not selected
 
   // Date header
   dateLabel.textContent = new Date().toLocaleDateString('en-US', {
@@ -440,17 +503,41 @@
       if (running) return;
       durationBtns.forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
-      customInput.value = '';
+      customMins = null;
+      drumValue.textContent = '—';
       setDuration(parseInt(btn.dataset.mins) * 60);
     });
   });
 
-  customInput.addEventListener('input', () => {
-    const v = parseInt(customInput.value);
-    if (!v || v < 1) return;
+  function flashDrum() {
+    drumValue.style.opacity = '0.2';
+    setTimeout(() => drumValue.style.opacity = '1', 100);
+  }
+
+  function applyCustomMins(v) {
+    customMins = Math.min(Math.max(v, 1), 120);
+    drumValue.textContent = customMins;
     durationBtns.forEach(b => b.classList.remove('active'));
-    setDuration(Math.min(v, 120) * 60);
+    setDuration(customMins * 60);
+    flashDrum();
+  }
+
+  drumUp.addEventListener('click', () => {
+    if (running) return;
+    applyCustomMins((customMins || 4) + 1);
   });
+
+  drumDown.addEventListener('click', () => {
+    if (running) return;
+    applyCustomMins((customMins || 6) - 1);
+  });
+
+  // Mouse wheel on the drum
+  document.querySelector('.scroll-drum').addEventListener('wheel', e => {
+    if (running) return;
+    e.preventDefault();
+    applyCustomMins((customMins || 5) + (e.deltaY < 0 ? 1 : -1));
+  }, { passive: false });
 
   function setDuration(secs) {
     if (running) return;
