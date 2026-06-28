@@ -1,0 +1,19 @@
+{
+  "name": "meditate-timer",
+  "version": "1.0.0",
+  "description": "A minimalistic Apple-inspired meditation countdown timer with neumorphic UI",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.x"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  },
+  "keywords": ["meditation", "timer", "wellness", "mindfulness"],
+  "author": "",
+  "license": "MIT"
+}
