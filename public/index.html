@@ -214,6 +214,54 @@
     color: var(--text-muted);
   }
 
+  /* ── Background sound selector ── */
+  .bg-section { text-align: center; }
+
+  .bg-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+  }
+
+  .bg-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .bg-btn {
+    background: var(--bg);
+    border: none;
+    border-radius: var(--r-pill);
+    padding: 7px 16px;
+    font-family: 'Raleway', sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    cursor: pointer;
+    box-shadow: var(--sh-light), var(--sh-dark);
+    transition: box-shadow var(--t-fast), color var(--t-fast), transform var(--t-fast);
+    outline: none;
+    letter-spacing: 0.03em;
+  }
+
+  .bg-btn:hover { color: var(--text-primary); }
+
+  .bg-btn:active {
+    box-shadow: var(--sh-inset-l), var(--sh-inset-d);
+    transform: scale(0.97);
+  }
+
+  .bg-btn.active {
+    box-shadow: var(--sh-inset-l), var(--sh-inset-d);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
   /* ── Ring card ── */
   .ring-card {
     background: var(--bg);
@@ -394,6 +442,17 @@
   </div>
 </div>
 
+<!-- Background sound selector -->
+<div class="bg-section">
+  <div class="bg-label">Background</div>
+  <div class="bg-row" role="group" aria-label="Background sound">
+    <button class="bg-btn active" data-bg="rain">Rain</button>
+    <button class="bg-btn" data-bg="ocean">Ocean</button>
+    <button class="bg-btn" data-bg="wind">Wind</button>
+    <button class="bg-btn" data-bg="drone">Drone</button>
+  </div>
+</div>
+
 <!-- Ring -->
 <div class="ring-card" aria-label="Meditation timer" role="timer">
   <svg viewBox="0 0 236 236" xmlns="http://www.w3.org/2000/svg">
@@ -473,6 +532,12 @@
   let intervalId   = null;
   let audioCtx     = null;
 
+  // Background ambience
+  let bgType       = 'rain';
+  let bgGainNode   = null;
+  let bgNodes      = [];
+  const BG_VOLUMES = { rain: 0.05, ocean: 0.06, wind: 0.045, drone: 0.035 };
+
   const display    = document.getElementById('timer-display');
   const label      = document.getElementById('timer-label');
   const ring       = document.getElementById('progress-ring');
@@ -489,6 +554,7 @@
   const drumDown   = document.getElementById('drum-down');
   const dateLabel  = document.getElementById('date-label');
   const durationBtns = document.querySelectorAll('.duration-btn');
+  const bgBtns     = document.querySelectorAll('.bg-btn');
 
   let customMins = null; // null = not selected
 
@@ -539,6 +605,16 @@
     applyCustomMins((customMins || 5) + (e.deltaY < 0 ? 1 : -1));
   }, { passive: false });
 
+  // Background sound picker
+  bgBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      bgBtns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      bgType = btn.dataset.bg;
+      if (running && !muted) startAmbience();
+    });
+  });
+
   function setDuration(secs) {
     if (running) return;
     totalSeconds = secs;
@@ -565,6 +641,7 @@
     label.textContent       = 'breathe';
     statusText.textContent  = 'Session in progress…';
     intervalId = setInterval(tick, 1000);
+    if (!muted) startAmbience();
   }
 
   function pause() {
@@ -575,6 +652,7 @@
     btnPlay.setAttribute('aria-label', 'Start timer');
     label.textContent       = 'paused';
     statusText.textContent  = 'Paused — tap to continue.';
+    stopAmbience();
   }
 
   function resetTimer() {
@@ -589,6 +667,7 @@
     ring.classList.remove('ring-complete');
     updateDisplay();
     updateRing(1);
+    stopAmbience();
   }
 
   btnReset.addEventListener('click', resetTimer);
@@ -611,6 +690,7 @@
     label.textContent       = 'complete';
     statusText.textContent  = 'Session complete. Well done.';
     ring.classList.add('ring-complete');
+    stopAmbience();
     if (!muted) playBell();
   }
 
@@ -622,6 +702,116 @@
     const m = Math.floor(remaining / 60);
     const s = remaining % 60;
     display.textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  }
+
+  // ── Ambient background sound (Web Audio, generated — no audio files) ──
+  function createNoiseBuffer(seconds) {
+    const len = Math.floor(audioCtx.sampleRate * seconds);
+    const buffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    return buffer;
+  }
+
+  function stopAmbience() {
+    const nodes = bgNodes;
+    const gainNode = bgGainNode;
+    bgNodes = [];
+    bgGainNode = null;
+    if (!gainNode) return;
+    const now = audioCtx.currentTime;
+    gainNode.gain.cancelScheduledValues(now);
+    gainNode.gain.setValueAtTime(gainNode.gain.value, now);
+    gainNode.gain.linearRampToValueAtTime(0, now + 0.4);
+    setTimeout(() => {
+      nodes.forEach(n => { try { n.stop(); } catch (e) {} try { n.disconnect(); } catch (e) {} });
+      try { gainNode.disconnect(); } catch (e) {}
+    }, 450);
+  }
+
+  function startAmbience() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    stopAmbience();
+
+    const gainNode = audioCtx.createGain();
+    const targetVol = BG_VOLUMES[bgType] ?? 0.05;
+    gainNode.gain.value = 0;
+    gainNode.connect(audioCtx.destination);
+    gainNode.gain.linearRampToValueAtTime(targetVol, audioCtx.currentTime + 1.5);
+
+    const nodes = [];
+
+    function noiseSource() {
+      const src = audioCtx.createBufferSource();
+      src.buffer = createNoiseBuffer(4);
+      src.loop = true;
+      return src;
+    }
+
+    if (bgType === 'rain') {
+      const src = noiseSource();
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.value = 1400;
+      src.connect(filter);
+      filter.connect(gainNode);
+      src.start();
+      nodes.push(src, filter);
+
+    } else if (bgType === 'ocean') {
+      const src = noiseSource();
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 500;
+      const waveGain = audioCtx.createGain();
+      waveGain.gain.value = 1;
+      src.connect(filter);
+      filter.connect(waveGain);
+      waveGain.connect(gainNode);
+      const lfo = audioCtx.createOscillator();
+      lfo.frequency.value = 0.15;
+      const lfoGain = audioCtx.createGain();
+      lfoGain.gain.value = 0.6;
+      lfo.connect(lfoGain);
+      lfoGain.connect(waveGain.gain);
+      src.start();
+      lfo.start();
+      nodes.push(src, filter, waveGain, lfo, lfoGain);
+
+    } else if (bgType === 'wind') {
+      const src = noiseSource();
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 700;
+      filter.Q.value = 0.6;
+      src.connect(filter);
+      filter.connect(gainNode);
+      const lfo = audioCtx.createOscillator();
+      lfo.frequency.value = 0.08;
+      const lfoGain = audioCtx.createGain();
+      lfoGain.gain.value = 300;
+      lfo.connect(lfoGain);
+      lfoGain.connect(filter.frequency);
+      src.start();
+      lfo.start();
+      nodes.push(src, filter, lfo, lfoGain);
+
+    } else if (bgType === 'drone') {
+      [220, 220.6, 330].forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        const g = audioCtx.createGain();
+        g.gain.value = i === 2 ? 0.25 : 0.5;
+        osc.connect(g);
+        g.connect(gainNode);
+        osc.start();
+        nodes.push(osc, g);
+      });
+    }
+
+    bgGainNode = gainNode;
+    bgNodes = nodes;
   }
 
   // Tibetan bowl bell (Web Audio)
@@ -672,6 +862,11 @@
     iconSound.style.display = muted ? 'none'  : 'block';
     iconMute.style.display  = muted ? 'block' : 'none';
     btnMute.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
+    if (muted) {
+      stopAmbience();
+    } else if (running) {
+      startAmbience();
+    }
   });
 
   // Init
