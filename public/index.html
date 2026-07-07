@@ -62,9 +62,37 @@
     *, *::before, *::after { animation: none !important; transition: none !important; }
   }
 
-  html, body {
+  html {
+    min-height: 100dvh;
+  }
+
+  body {
     min-height: 100dvh;
     background: var(--bg);
+  }
+
+  /* ── Scene backdrop (photo background layer) ── */
+  #scene-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    background-size: cover;
+    background-position: top center;
+    filter: blur(2px);
+    transform: scale(1.03);
+    opacity: 0;
+    transition: opacity 0.6s ease;
+    pointer-events: none;
+  }
+
+  #scene-backdrop.active { opacity: 1; }
+
+  #scene-backdrop::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--bg);
+    opacity: 0.72;
   }
 
   body {
@@ -262,6 +290,65 @@
     font-weight: 600;
   }
 
+  /* ── Scene selector ── */
+  .scene-section { text-align: center; }
+
+  .scene-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .scene-btn {
+    width: 56px;
+    height: 56px;
+    border-radius: 18px;
+    border: none;
+    padding: 3px;
+    background: var(--bg);
+    cursor: pointer;
+    box-shadow: var(--sh-light), var(--sh-dark);
+    transition: box-shadow var(--t-fast), transform var(--t-fast);
+    outline: none;
+    overflow: hidden;
+  }
+
+  .scene-btn img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    border-radius: 14px;
+    display: block;
+  }
+
+  .scene-swatch {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 14px;
+    background: linear-gradient(135deg, var(--accent-light), var(--accent-mid));
+  }
+
+  .scene-btn:hover { transform: translateY(-1px); }
+
+  .scene-btn:active {
+    box-shadow: var(--sh-inset-l), var(--sh-inset-d);
+    transform: scale(0.95);
+  }
+
+  .scene-btn.active {
+    box-shadow: var(--sh-inset-l), var(--sh-inset-d);
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .scene-btn:focus-visible {
+    outline: 2px solid var(--accent-light);
+    outline-offset: 2px;
+  }
+
   /* ── Ring card ── */
   .ring-card {
     background: var(--bg);
@@ -414,6 +501,8 @@
 </head>
 <body>
 
+<div id="scene-backdrop" aria-hidden="true"></div>
+
 <header>
   <h1>Meditate</h1>
   <p id="date-label"></p>
@@ -446,10 +535,33 @@
 <div class="bg-section">
   <div class="bg-label">Background</div>
   <div class="bg-row" role="group" aria-label="Background sound">
-    <button class="bg-btn active" data-bg="rain">Rain</button>
+    <button class="bg-btn active" data-bg="none">None</button>
+    <button class="bg-btn" data-bg="rain">Rain</button>
     <button class="bg-btn" data-bg="ocean">Ocean</button>
     <button class="bg-btn" data-bg="wind">Wind</button>
     <button class="bg-btn" data-bg="drone">Drone</button>
+  </div>
+</div>
+
+<!-- Scene selector -->
+<div class="scene-section">
+  <div class="bg-label">Scene</div>
+  <div class="scene-row" role="group" aria-label="Background scene">
+    <button class="scene-btn active" data-scene="none" aria-label="No scene">
+      <span class="scene-swatch"></span>
+    </button>
+    <button class="scene-btn" data-scene="tom-jerry" aria-label="Tom and Jerry scene">
+      <img src="images/scenes/tom-jerry-thumb.jpg" alt="">
+    </button>
+    <button class="scene-btn" data-scene="ice-age" aria-label="Ice Age scene">
+      <img src="images/scenes/ice-age-thumb.jpg" alt="">
+    </button>
+    <button class="scene-btn" data-scene="motu-patlu" aria-label="Motu Patlu scene">
+      <img src="images/scenes/motu-patlu-thumb.jpg" alt="">
+    </button>
+    <button class="scene-btn" data-scene="mr-bean" aria-label="Mr Bean scene">
+      <img src="images/scenes/mr-bean-thumb.jpg" alt="">
+    </button>
   </div>
 </div>
 
@@ -533,7 +645,7 @@
   let audioCtx     = null;
 
   // Background ambience
-  let bgType       = 'rain';
+  let bgType       = 'none';
   let bgGainNode   = null;
   let bgNodes      = [];
   const BG_VOLUMES = { rain: 0.05, ocean: 0.06, wind: 0.045, drone: 0.035 };
@@ -555,6 +667,15 @@
   const dateLabel  = document.getElementById('date-label');
   const durationBtns = document.querySelectorAll('.duration-btn');
   const bgBtns     = document.querySelectorAll('.bg-btn');
+  const sceneBtns     = document.querySelectorAll('.scene-btn');
+  const sceneBackdrop = document.getElementById('scene-backdrop');
+
+  const SCENE_IMAGES = {
+    'tom-jerry':  'images/scenes/tom-jerry.jpg',
+    'ice-age':    'images/scenes/ice-age.jpg',
+    'motu-patlu': 'images/scenes/motu-patlu.jpg',
+    'mr-bean':    'images/scenes/mr-bean.jpg'
+  };
 
   let customMins = null; // null = not selected
 
@@ -612,6 +733,23 @@
       btn.classList.add('active');
       bgType = btn.dataset.bg;
       if (running && !muted) startAmbience();
+    });
+  });
+
+  // Scene backdrop picker
+  sceneBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      sceneBtns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const scene = btn.dataset.scene;
+      const src = SCENE_IMAGES[scene];
+      if (!src) {
+        sceneBackdrop.classList.remove('active');
+        sceneBackdrop.style.backgroundImage = '';
+      } else {
+        sceneBackdrop.style.backgroundImage = `url('${src}')`;
+        sceneBackdrop.classList.add('active');
+      }
     });
   });
 
@@ -730,8 +868,9 @@
   }
 
   function startAmbience() {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     stopAmbience();
+    if (bgType === 'none') return;
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 
     const gainNode = audioCtx.createGain();
     const targetVol = BG_VOLUMES[bgType] ?? 0.05;
